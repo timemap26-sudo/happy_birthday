@@ -1,13 +1,3 @@
-// 想換影片就改這裡：id 是 YouTube 網址 v= 後面那一段，影片必須允許嵌入。
-const VIDEOS = [
-  { id: 'cDuVTuztwko', title: '五、四、三、二、一' },
-  { id: 'C0aECv8soHo', title: '中文生日快樂歌' },
-  { id: 'oZ2bOaeaHXM', title: '山羊大合唱' },
-  { id: '5NZhqNDSSGI', title: '理想混蛋〈祝你生日快樂〉' },
-  { id: '8UE6gzNuUKo', title: '老鼠彈鋼琴' },
-  { id: 'q5CUnuE3WRs', title: '企鵝跳舞' },
-  { id: '7uqS6NQ07ao', title: '八萬人一起唱生日歌' },
-];
 const $ = id => document.getElementById(id);
 
 /* ---------- 連結：資料放在 # 後面，不會送到伺服器 ---------- */
@@ -72,78 +62,74 @@ function startParty(d) {
   $('coverBox').innerHTML = giftSVG(0, 'coverWrap').replace('viewBox="0 0 200 216"', 'viewBox="14 38 172 178"');
   screen('cover');
 
-  /* 影片 */
-  let player, ready = false, now = 0, fails = 0, retried = -1, skipTimer;
-  const api = new Promise((ok, no) => {
-    window.onYouTubeIframeAPIReady = () => ok(window.YT);
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api'; s.onerror = no;
-    document.head.append(s); setTimeout(no, 10000);
-  });
-  api.catch(() => {});
+  /* 影片：聲音是主時鐘，畫面照著 currentTime 畫 */
+  const cv = $('film'), x = cv.getContext('2d'), sound = new Audio();
+  sound.preload = 'auto';
+  let now = 0, drag = false;
+  document.body.append(footage);
+  fontReady(d.to + '生日快樂祝你喵過關準備好了嗎！，');
 
-  $('programme').innerHTML = VIDEOS.map(v => `<li><button type="button">${esc(v.title)}</button></li>`).join('');
+  $('programme').innerHTML = SHOWS.map(v => `<li><button type="button">${v.title}</button></li>`).join('');
   const items = [...$('programme').querySelectorAll('button')];
-  items.forEach((b, i) => { b.onclick = () => { fails = 0; play(i); }; });
+  items.forEach((b, i) => { b.onclick = () => play(i); });
 
   function play(i) {
-    clearTimeout(skipTimer);
-    if (i >= VIDEOS.length) return toGifts();
+    if (i >= SHOWS.length) return toGifts();
     now = i;
-    $('showTitle').textContent = VIDEOS[i].title;
+    const s = SHOWS[i], last = i === SHOWS.length - 1;
+    $('showTitle').textContent = s.title;
     $('showNote').textContent = '';
-    $('next').textContent = i === VIDEOS.length - 1 ? '看完了，拆禮物' : '下一支';
-    $('skip').hidden = i === VIDEOS.length - 1;
+    $('next').textContent = last ? '看完了，拆禮物' : '下一段';
+    $('skip').hidden = last;
     items.forEach((b, j) => j === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
-    if (ready) player.loadVideoById(VIDEOS[i].id);
-    else if (player === null) embed();
+    if (i === 0) footage.load();
+    sound.src = `media/${s.src}.mp3`;
+    resume();
+    if (!last) fetch(`media/${SHOWS[i + 1].src}.mp3`).catch(() => {});
   }
-  // API 載不到時，退回普通的嵌入播放器，用「下一支」手動換。
-  function embed() {
-    const f = document.createElement('iframe');
-    f.src = `https://www.youtube.com/embed/${VIDEOS[now].id}?autoplay=1&playsinline=1&rel=0`;
-    f.allow = 'autoplay; encrypted-media; fullscreen'; f.title = VIDEOS[now].title;
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    document.querySelector('.screen').replaceChildren(f);
+  const resume = () => sound.play().catch(e => { if (e.name === 'NotAllowedError') $('showNote').textContent = '點一下畫面開始播放'; });
+  const toggle = () => sound.paused ? resume() : sound.pause();
+  const sync = () => {
+    $('toggle').setAttribute('aria-label', sound.paused ? '播放' : '暫停');
+    $('toggle').classList.toggle('paused', sound.paused);
+    if (!sound.paused) $('showNote').textContent = '';
+  };
+  sound.onplay = sound.onpause = sync;
+  sound.onended = () => { if (!$('show').hidden) play(now + 1); };
+  sound.onerror = () => { if (!$('show').hidden) $('showNote').textContent = '這段載不出來。檢查一下網路，或先看下一段。'; };
+  $('toggle').onclick = cv.onclick = toggle;
+  $('seek').oninput = () => { drag = true; sound.currentTime = $('seek').value / 1000 * (sound.duration || SHOWS[now].dur); };
+  $('seek').onchange = () => { drag = false; };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) sound.pause(); });
+
+  function frame() {
+    if ($('show').hidden) { footage.pause(); return; }
+    const w = Math.round(cv.clientWidth * Math.min(devicePixelRatio, 2)), h = Math.round(w * 9 / 16);
+    if (w && cv.width !== w) { cv.width = w; cv.height = h; }
+    const len = sound.duration || SHOWS[now].dur, t = sound.currentTime;
+    x.setTransform(cv.width / 960, 0, 0, cv.height / 540, 0, 0);
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    SHOWS[now].draw(x, t, d, !sound.paused);
+    if (SHOWS[now].draw !== countdown) footage.pause();
+    if (!drag) $('seek').value = t / len * 1000;
+    $('seek').style.setProperty('--p', t / len * 100 + '%');
+    requestAnimationFrame(frame);
   }
-  function failed() {
-    // YouTube 偶爾會臨時擋一下，同一支先重試一次再跳過。
-    if (retried !== now) { retried = now; skipTimer = setTimeout(() => player.loadVideoById(VIDEOS[now].id), 800); return; }
-    if (++fails >= 3) { $('showNote').textContent = '影片好像載不出來，先去拆禮物吧。'; return; }
-    $('showNote').textContent = '這支現在播不了，幫你換下一支。';
-    skipTimer = setTimeout(() => play(now + 1), 1800);
-  }
-  async function startShow() {
+  function startShow() {
+    const idle = $('show').hidden;
     screen('show', $('showTitle'));
-    if (player) return play(0);
-    play(0);
-    try {
-      const YT = await api;
-      if (player) return;
-      player = new YT.Player('player', {
-        videoId: VIDEOS[now].id, width: '100%', height: '100%',
-        playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
-        events: {
-          onReady: e => {
-            ready = true;
-            if ($('show').hidden) return;
-            if (e.target.getVideoData?.().video_id !== VIDEOS[now].id) e.target.loadVideoById(VIDEOS[now].id); else e.target.playVideo();
-          },
-          onStateChange: e => { if ($('show').hidden) return; if (e.data === 1) fails = 0; if (e.data === 0) play(now + 1); },
-          onError: () => { if (!$('show').hidden) failed(); },
-        },
-      });
-    } catch { player = null; if (!$('show').hidden) embed(); }
+    if (idle) requestAnimationFrame(frame);
   }
   $('open').onclick = () => {
     if ($('open').disabled) return;
     $('open').disabled = true;
     $('coverBox').classList.add('opened'); confetti();
+    play(0); // 要在點擊當下開始播，手機才准許出聲音
     setTimeout(() => { startShow(); $('open').disabled = false; }, calm ? 0 : 900);
   };
-  $('next').onclick = () => { fails = 0; play(now + 1); };
+  $('next').onclick = () => play(now + 1);
   $('skip').onclick = toGifts;
-  $('again').onclick = () => { fails = 0; startShow(); };
+  $('again').onclick = () => { play(0); startShow(); };
 
   /* 禮物 */
   const opened = new Set();
@@ -177,8 +163,7 @@ function startParty(d) {
     if (done && $('finale').hidden) { $('finale').hidden = false; scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); confetti(220); }
   }
   function toGifts() {
-    clearTimeout(skipTimer);
-    if (ready) player.stopVideo(); else if (player === null) document.querySelector('.screen').replaceChildren();
+    sound.pause(); footage.pause();
     status(); screen('gifts', $('giftTitle')); confetti();
   }
 }

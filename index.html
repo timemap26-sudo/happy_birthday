@@ -64,10 +64,11 @@
 <main id="show" class="show" hidden>
   <div class="stage">
     <h1 id="showTitle" tabindex="-1"></h1>
-    <div class="screen"><div id="player"></div></div>
+    <div class="screen"><canvas id="film" width="960" height="540" role="img" aria-label="生日影片"></canvas></div>
+    <div class="bar"><button id="toggle" type="button" aria-label="播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 4l13 8-13 8z"/><path class="i-pause" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放進度"></div>
     <p id="showNote" class="note" role="status"></p>
     <div class="row">
-      <button id="next" class="btn" type="button">下一支</button>
+      <button id="next" class="btn" type="button">下一段</button>
       <button id="skip" class="btn ghost" type="button">直接去拆禮物</button>
     </div>
   </div>
@@ -96,6 +97,7 @@
 <noscript>這個頁面需要開啟 JavaScript。</noscript>
 <script src="art.js"></script>
 <script src="gifts.js"></script>
+<script src="shows.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
